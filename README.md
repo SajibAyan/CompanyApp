@@ -1,97 +1,160 @@
 # CompanyApp — Merge Lab (Login/Register + Employee CRUD)
 
-One Visual Studio solution, one `.exe`, one SQL Server database.
-Login → Register → Login → Dashboard (search) → Employee CRUD → Logout.
+Two separate lab applications merged into **one Visual Studio solution**, **one SQL Server
+database** and **one process**. The old Access (`db_users.mdb`) login/register side and the
+EmployeeDetails CRUD side now share the same database, the same connection string and the
+same session.
+
+**Author:** MD Sajibul Islam (AIUB, CSE)
+**Course task:** Merge two applications into one solution with one database
+
+---
+
+## Features
+
+**Login and Register (from the first app, now on SQL Server)**
+
+- Login with a username and password checked against `dbo.Users`
+- Register a new account, with a duplicate-username check
+- Clear button, and a friendly error label instead of message boxes
+- Closing the login window exits the whole application (no leftover process)
+
+**Employee Details CRUD (from the second app)**
+
+- DataGridView listing every employee, loaded with a `LEFT JOIN` so it also shows who created each row
+- Search by employee ID **or** name (partial match)
+- Add, Update, Delete, Clear with input validation
+- Delete asks for confirmation
+- `CreatedBy` is filled from the logged-in user, not typed by hand
+
+**The merge itself**
+
+- One database `dbCompanyApp` with two tables and a real foreign key
+- One connection string, in `App.config` only
+- `CreatedBy` is `INT` and points at `dbo.Users(UserID)` through `FK_Emp_CreatedBy`
+- Grid cells are read and written by **column name** (`row.Cells["EmpId"]`), never by index
+- Logout returns to a fresh login form and keeps the application alive
+- No OleDb anywhere, no second `Main`, a single `CompanyApp.exe`
+
+---
+
+## Screenshots
+
+**1. Login form**
+
+![Login form](screenshots/1-login.png)
+
+**2. Login failed with a wrong password**
+
+![Wrong password](screenshots/2-login-error.png)
+
+**3. Dashboard after login — note the Created By column**
+
+![Dashboard](screenshots/3-dashboard.png)
+
+**4. Employee CRUD form**
+
+![Employee CRUD](screenshots/4-employee-crud.png)
+
+**5. One database, two tables, one foreign key (SSMS)**
+
+![Tables in SSMS](screenshots/5-ssms-tables.png)
+
+**6. One query joining both tables**
+
+![Join query](screenshots/6-join-query.png)
+
+---
+
+## Database
+
+Database: `dbCompanyApp`
 
 ```
-Launch → frmLogin → "Register" → frmRegister → back to frmLogin
-                ↓ login OK
-            frmDashboard  (search employees)
-                ↓ "Manage Employees"
-            frmEmployee   (Add / Update / Delete / Search)  → Back
-                ↓ "Logout"
-            frmLogin (cleared)
+dbo.Users
+  UserID    INT IDENTITY(1,1)  PK
+  Username  NVARCHAR(50)       UNIQUE, NOT NULL
+  Password  NVARCHAR(200)      NOT NULL
+  CreatedAt DATETIME           DEFAULT GETDATE()
+
+dbo.Emp_details
+  EmpId      NVARCHAR(50)   PK
+  EmpName    NVARCHAR(100)  NOT NULL
+  EmpAge     INT            NOT NULL
+  EmpContact NVARCHAR(20)
+  EmpGender  NVARCHAR(10)
+  CreatedBy  INT            NULL  -> FK_Emp_CreatedBy -> dbo.Users(UserID)
 ```
 
-## 1. Database (SSMS)
+The join that ties the two original applications together:
 
-1. Open SSMS, connect (Windows Authentication).
-2. Open `Schema.sql` → **F5**.
-3. It creates `dbCompanyApp` with `dbo.Users`, `dbo.Emp_details`, the FK `FK_Emp_CreatedBy`,
-   2 accounts (`admin/admin123`, `sayan/pass123`) and 3 sample employees.
-
-The app also creates the database and tables on first run if you forget this step,
-but screenshots for the report should come from SSMS.
-
-## 2. Connection string
-
-Only one, in `CompanyApp\App.config`:
-
-```
-Data Source=.\SQLEXPRESS;Initial Catalog=dbCompanyApp;Integrated Security=True
+```sql
+SELECT e.EmpId, e.EmpName, e.EmpAge, e.EmpContact, e.EmpGender,
+       ISNULL(u.Username, '-') AS CreatedBy
+FROM dbo.Emp_details e
+LEFT JOIN dbo.Users u ON e.CreatedBy = u.UserID;
 ```
 
-If your server name is different, change `Data Source` to yours. Search the solution for
-`Data Source` — you should find it **only** in App.config.
+`Schema.sql` creates the database, both tables, the foreign key and the sample data.
+Running it once in SQL Server Management Studio is enough.
 
-## 3. Run
+---
 
-Open `CompanyApp.sln` in Visual Studio 2019/2022 → F5 → login `admin` / `admin123`.
+## Tech stack
 
-## Files
+- C# / Windows Forms on .NET Framework 4.8
+- Visual Studio 2019 or 2022
+- SQL Server (Express or LocalDB) + SQL Server Management Studio
+- `System.Data.SqlClient`, no NuGet packages, no OleDb
 
-| File | Purpose |
-|---|---|
-| `CompanyApp.sln` | the single solution (one project, one startup form) |
-| `Schema.sql` | CREATE DATABASE + both tables + FK + seed data |
-| `CompanyApp\App.config` | the only connection string |
-| `Program.cs` | `Application.Run(new frmLogin())` — never starts at the CRUD form |
-| `User.cs` | login / register, SqlClient, parameterized |
-| `Employee.cs` | employee CRUD + LEFT JOIN Users for "Created By" |
-| `Session.cs` | stores `UserID` + `Username` after login |
-| `Db.cs` | creates DB/tables on first run (lab manual §5.3) |
-| `frmLogin`, `frmRegister`, `frmDashboard`, `frmEmployee` | `.cs` + `.Designer.cs` + `.resx` |
+---
 
-## How the graded tasks are covered
+## How to run
 
-| Task | Where |
-|---|---|
-| T1 one database, both tables | `Schema.sql` |
-| T2 App.config, builds clean | `App.config`, builds with 0 errors |
-| T3 frmLogin/frmRegister imported, SqlClient | `frmLogin.cs`, `frmRegister.cs`, `User.cs` |
-| T4 dashboard search on EmpId + EmpName (LIKE) | `frmDashboard.cs` → `Employee.GetEmployees(keyword)` |
-| T5 search inside the CRUD form | `frmEmployee.cs` + `txtSearchEmp` |
-| T6 startup = frmLogin, full navigation + logout | `Program.cs`, `btnLogout_Click`, `btnManageEmployee_Click` |
-| T7 parameterized SQL, `using` everywhere | `User.cs`, `Employee.cs` |
-| Task 8 (merge guide) CreatedBy FK, set from Session, shown via LEFT JOIN | `Employee.cs`, `frmEmployee.btnAdd_Click` |
-| Task 9 grid bound by column **name** | `ShowRow()` uses `row.Cells["EmpId"]`, not index |
+1. Open SSMS, connect to your SQL Server instance, open `Schema.sql` and press **F5**.
+2. Open `CompanyApp.sln` in Visual Studio.
+3. In `CompanyApp\App.config`, check that `Data Source` matches your server name
+   (this solution was built against `.\SQLEXPRESS`).
 
-## Notes for viva
+   ```
+   Data Source=.\SQLEXPRESS;Initial Catalog=dbCompanyApp;Integrated Security=True
+   ```
 
-- `this.Hide()` keeps the form alive; `Close()` disposes it; `Application.Exit()` ends the process.
-  Logout creates a fresh `frmLogin` and closes the dashboard, so no window is left hidden.
-- Closing the login form fires `FormClosed` → `Application.Exit()`, so no orphan `.exe` stays in Task Manager.
-- `CreatedBy` is nullable because employee rows from the old app have no known creator — that is why the
-  grid query uses `LEFT JOIN`, not `JOIN`.
-- Passwords are plain text to match the original `db_users.mdb`. Hashing (SHA-256) is the bonus task.
+4. Press **F5**.
+5. Login with **admin / admin123**, or register a new account.
+6. Dashboard > **Manage Employees** to add, search, update or delete.
+7. **Logout** returns to the login form.
 
-## GitHub
+---
 
-```bash
-cd CompanyApp
-git init
-git add .
-git commit -m "Merged login/register and employee CRUD into one app"
-git branch -M main
-git remote add origin https://github.com/YOUR-USERNAME/YOUR-REPO.git
-git push -u origin main
+## Project structure
+
+```
+CompanyApp.sln
+CompanyApp/
+  App.config              the only connection string
+  Program.cs              starts frmLogin
+  Db.cs                   connection helper + creates the database if missing
+  Session.cs              keeps the logged-in UserID and Username
+  User.cs                 ValidateLogin, UsernameExists, RegisterUser
+  Employee.cs             Select (with LEFT JOIN), Insert, Update, Delete
+  frmLogin.cs             login screen, opens the dashboard
+  frmRegister.cs          register screen, opened as a dialog
+  frmDashboard.cs         employee list, search, entry point to CRUD
+  frmEmployee.cs          add / update / delete form
+Schema.sql                database + tables + foreign key + sample data
+REPORT.md                 written report
+DEMO_SCRIPT.md            what to show in the demo video
 ```
 
-Create the empty repo on github.com first (no README, no .gitignore).
+---
 
-## Submission
+## Accounts and sample data
 
-- Rename the folder `CompanyApp` → `<YourID>_CompanyApp` if your teacher asked for that.
-- Build > Clean Solution, delete `bin`, `obj`, `.vs`, then zip as `<YourID>_<Name>_Merge_Lab.zip`.
-- Include: solution, all `.cs`, `.Designer.cs`, `.resx`, `App.config`, `Schema.sql`, `Report.pdf`.
-- Also attach the demo video link and the GitHub link.
+| Username | Password | Note |
+| -------- | -------- | ---- |
+| admin    | admin123 | created by `Schema.sql` |
+| sayan    | pass123  | created by `Schema.sql` |
+
+Three sample employees (E001–E003) are inserted, two created by `admin` and one by `sayan`,
+which is what the Created By column shows.
